@@ -22,6 +22,7 @@
  *          developing LON Stack applications.
  */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "LonStackExample1.h"  // Example declarations
@@ -35,6 +36,13 @@
  *****************************************************************/
 
 static uint8_t siDataBuffer[300];
+
+// Addresses of this device and of the target device; compile-time defaults,
+// optionally overridden at run time by LoadExampleAddresses()
+static IzotByte exampleSubnet = EXAMPLE_SUBNET;
+static IzotByte exampleNode = EXAMPLE_NODE;
+static IzotByte exampleTargetSubnet = EXAMPLE_TARGET_SUBNET;
+static IzotByte exampleTargetNode = EXAMPLE_TARGET_NODE;
 
 static IzotStackInterfaceData LonStackInterface = {
         STACK_INTERFACEDATA_VERSION,  // Format version number
@@ -191,6 +199,7 @@ static LonTimer HeartbeatTimer;
  * Section: Function Declarations
  *****************************************************************/
 
+LonStatusCode LoadExampleAddresses(void);
 LonStatusCode SetUpAddressTable(void);
 LonStatusCode SetUpStaticNVs(void);
 void Example1DatapointUpdateOccurred(const unsigned index,
@@ -256,13 +265,18 @@ LonStatusCode SetUpExample1(void)
     // Set the unaligned pointer at runtime to avoid macOS relocation errors
     LonStackInterface.SiData = siDataBuffer;
 
+    // Get the addresses of this device and of the target device
+    if (!LON_SUCCESS(status = LoadExampleAddresses())) {
+        return status;
+    }
+
     // Create, configure, and start the LON Stack
     success = LON_SUCCESS(status = IzotCreateStack(&LonStackInterface,
                                   &LonStackControlData)) &&
               LON_SUCCESS(status = SetUpStaticNVs()) &&
               LON_SUCCESS(status = IzotStartStack()) &&
               LON_SUCCESS(status = IzotUpdateDomain(0, EXAMPLE_DOMAIN_LENGTH,
-                                  (IzotByte *)&domainId, EXAMPLE_SUBNET, EXAMPLE_NODE)) &&
+                                  (IzotByte *)&domainId, exampleSubnet, exampleNode)) &&
               LON_SUCCESS(status = SetUpAddressTable()) &&
               LON_SUCCESS(status = IzotDatapointUpdateOccurredRegistrar(
                                   &Example1DatapointUpdateOccurred));
@@ -345,6 +359,83 @@ LonStatusCode LoopExample1(void)
 }
 
 /*
+ * Reads an address parameter from an environment variable.
+ * Parameters:
+ *   name: Environment variable name
+ *   minValue, maxValue: Valid range of the value
+ *   value: Receives the value; unchanged if the variable is not set
+ * Returns:
+ *   LonStatusNoError if the variable is not set or valid, otherwise
+ *   LonStatusInvalidParameter.
+ * Notes:
+ *   Values are decimal, or hexadecimal with a 0x prefix.
+ */
+static LonStatusCode GetAddressFromEnv(const char *name, unsigned long minValue,
+        unsigned long maxValue, IzotByte *value)
+{
+#if OS_IS(LINUX)
+    const char *text = getenv(name);
+    char *end;
+    unsigned long parsed;
+
+    if (text == NULL || *text == '\0') {
+        return LonStatusNoError;
+    }
+    parsed = strtoul(text, &end, 0);
+    if (*text == '-' || *end != '\0' || parsed < minValue || parsed > maxValue) {
+        OsalPrintLog(ERROR_LOG, LonStatusInvalidParameter,
+                "GetAddressFromEnv: Invalid %s value '%s' (expected %lu -- %lu)", name,
+                text, minValue, maxValue);
+        return LonStatusInvalidParameter;
+    }
+    *value = (IzotByte)parsed;
+#else
+    (void)name;
+    (void)minValue;
+    (void)maxValue;
+    (void)value;
+#endif  // OS_IS(LINUX)
+    return LonStatusNoError;
+}
+
+/*
+ * Gets the addresses of this device and of the target device.
+ * Parameters:
+ *   None
+ * Returns:
+ *   LonStatusNoError if successful, otherwise a LonStatusCode error code.
+ * Notes:
+ *   The compile-time defaults (EXAMPLE_SUBNET, EXAMPLE_NODE,
+ *   EXAMPLE_TARGET_SUBNET, EXAMPLE_TARGET_NODE) can be overridden on Linux by
+ *   the environment variables defined in LonStackExample1.h.
+ */
+LonStatusCode LoadExampleAddresses(void)
+{
+    LonStatusCode status = LonStatusNoError;
+
+    if (!LON_SUCCESS(status = GetAddressFromEnv(EXAMPLE_SUBNET_ENV, 1, 255,
+                             &exampleSubnet)) ||
+            !LON_SUCCESS(status = GetAddressFromEnv(EXAMPLE_NODE_ENV, 1, 127,
+                                 &exampleNode)) ||
+            !LON_SUCCESS(status = GetAddressFromEnv(EXAMPLE_TARGET_SUBNET_ENV, 1, 255,
+                                 &exampleTargetSubnet)) ||
+            !LON_SUCCESS(status = GetAddressFromEnv(EXAMPLE_TARGET_NODE_ENV, 1, 127,
+                                 &exampleTargetNode))) {
+        return status;
+    }
+    if (exampleSubnet == exampleTargetSubnet && exampleNode == exampleTargetNode) {
+        OsalPrintLog(ERROR_LOG, LonStatusNoError,
+                "LoadExampleAddresses: Device and target device have the same "
+                "address %u/%u",
+                exampleSubnet, exampleNode);
+    }
+    OsalPrintLog(INFO_LOG, LonStatusNoError,
+            "LoadExampleAddresses: Device subnet/node %u/%u, target subnet/node %u/%u",
+            exampleSubnet, exampleNode, exampleTargetSubnet, exampleTargetNode);
+    return status;
+}
+
+/*
  * Set up a simple single address table for Example 1.
  * Parameters:
  *   None
@@ -358,9 +449,9 @@ LonStatusCode SetUpAddressTable(void)
 
     AddressTableEntry.SubnetNode.Type = IzotAddressSubnetNode;
     IZOT_SET_ATTRIBUTE(AddressTableEntry.SubnetNode, IZOT_ADDRESS_SN_DOMAIN, 0);
-    AddressTableEntry.SubnetNode.Subnet = EXAMPLE_TARGET_SUBNET;
+    AddressTableEntry.SubnetNode.Subnet = exampleTargetSubnet;
     IZOT_SET_ATTRIBUTE(AddressTableEntry.SubnetNode, IZOT_ADDRESS_SN_NODE,
-            EXAMPLE_TARGET_NODE);
+            exampleTargetNode);
     IZOT_SET_ATTRIBUTE(AddressTableEntry.SubnetNode, IZOT_ADDRESS_SN_REPEAT_TIMER, 0);
     IZOT_SET_ATTRIBUTE(AddressTableEntry.SubnetNode, IZOT_ADDRESS_SN_RETRY, 0);
 

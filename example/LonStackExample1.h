@@ -31,6 +31,16 @@ extern "C" {
 #define EXAMPLE_TARGET_SUBNET 0x23
 #define EXAMPLE_TARGET_NODE 15
 
+// On Linux, the values above are defaults that can be overridden at run time
+// with the following environment variables, so that two instances of the same
+// executable can be connected to each other (for example on the virtual LON
+// channel): swap the node and target values between the two instances.
+// Values are decimal or hexadecimal with a 0x prefix.
+#define EXAMPLE_SUBNET_ENV "LON_EXAMPLE_SUBNET"                // 1 -- 255
+#define EXAMPLE_NODE_ENV "LON_EXAMPLE_NODE"                    // 1 -- 127
+#define EXAMPLE_TARGET_SUBNET_ENV "LON_EXAMPLE_TARGET_SUBNET"  // 1 -- 255
+#define EXAMPLE_TARGET_NODE_ENV "LON_EXAMPLE_TARGET_NODE"      // 1 -- 127
+
 /*****************************************************************
  * Section: Function Declarations
  *****************************************************************/

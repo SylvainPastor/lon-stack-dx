@@ -10,6 +10,8 @@
 # Targets:
 #   make           -> configure + build for the U61 dongle (default)
 #   make u61       -> same as above
+#   make sim       -> build the example and lon_sim_hub for the virtual
+#                     LON channel (no LON hardware needed)
 #   make clean     -> remove the CMake build tree
 #   make help      -> show this help
 #
@@ -19,6 +21,7 @@
 #   make u61 PLATFORM=PLATFORM_ID_LINUX64_X86_GCC
 
 BUILD_DIR ?= build/u61
+SIM_BUILD_DIR ?= build/sim
 GEN       ?= Unix Makefiles
 TARGET    ?= lon_stack_example1
 
@@ -39,13 +42,26 @@ ifneq ($(PLATFORM),)
 CMAKE_DEFS += -DPLATFORM_ID=$(PLATFORM)
 endif
 
-.PHONY: u61 clean help
+# Virtual LON channel configuration (LON_SIM).
+SIM_CMAKE_DEFS := \
+	-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+	-DLON_SIM=ON
+ifneq ($(PLATFORM),)
+SIM_CMAKE_DEFS += -DPLATFORM_ID=$(PLATFORM)
+endif
+
+.PHONY: u61 sim clean help
 .DEFAULT_GOAL := u61
 
 u61:
 	cmake -S . -B $(BUILD_DIR) -G "$(GEN)" $(CMAKE_DEFS)
 	cmake --build $(BUILD_DIR) --target $(TARGET) -j
 	@echo "Built: $(BUILD_DIR)/$(TARGET)"
+
+sim:
+	cmake -S . -B $(SIM_BUILD_DIR) -G "$(GEN)" $(SIM_CMAKE_DEFS)
+	cmake --build $(SIM_BUILD_DIR) --target $(TARGET) lon_sim_hub -j
+	@echo "Built: $(SIM_BUILD_DIR)/$(TARGET) $(SIM_BUILD_DIR)/lon_sim_hub"
 
 clean:
 	rm -rf build
@@ -56,15 +72,18 @@ help:
 	@echo "Targets:"
 	@printf '  %-9s %s\n' "make"  "configure + build the example for U61 (default)"
 	@printf '  %-9s %s\n' "u61"   "same as the default target"
+	@printf '  %-9s %s\n' "sim"   "build the example + lon_sim_hub (virtual channel)"
 	@printf '  %-9s %s\n' "clean" "remove the CMake build tree (build/)"
 	@printf '  %-9s %s\n' "help"  "show this help"
 	@echo ""
 	@echo "Variables (name, default, description):"
-	@printf '  %-10s %-25s %s\n' "DEV"      "/dev/ttyUSB0"          "serial device of the dongle"
-	@printf '  %-10s %-25s %s\n' "IFACE"    "LON_USB_INTERFACE_U61" "U61 (UMIP) interface type"
-	@printf '  %-10s %-25s %s\n' "LDISC"    "-1"                    "userspace MIP (no kernel ldisc)"
-	@printf '  %-10s %-25s %s\n' "GEN"      "Unix Makefiles"        "CMake generator (e.g. Ninja)"
-	@printf '  %-10s %-25s %s\n' "PLATFORM" "(project default)"     "optional PLATFORM_ID override"
+	@printf '  %-14s %-25s %s\n' "DEV"      "/dev/ttyUSB0"          "serial device of the dongle"
+	@printf '  %-14s %-25s %s\n' "IFACE"    "LON_USB_INTERFACE_U61" "U61 (UMIP) interface type"
+	@printf '  %-14s %-25s %s\n' "LDISC"    "-1"                    "userspace MIP (no kernel ldisc)"
+	@printf '  %-14s %-25s %s\n' "GEN"      "Unix Makefiles"        "CMake generator (e.g. Ninja)"
+	@printf '  %-14s %-25s %s\n' "BUILD_DIR"     "build/u61"        "build tree of the u61 target"
+	@printf '  %-14s %-25s %s\n' "SIM_BUILD_DIR" "build/sim"        "build tree of the sim target"
+	@printf '  %-14s %-25s %s\n' "PLATFORM" "(project default)"     "optional PLATFORM_ID override"
 	@echo ""
 	@echo "Examples:  make u61 DEV=/dev/ttyUSB1   |   make u61 GEN=Ninja"
 	@echo ""

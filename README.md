@@ -11,6 +11,7 @@ A larger implementation of the LON stack is available in the LON Stack EX availa
 - **Protocol Layers**: Located under `lcs/`. The layers handle Application/Presentation, Session/Transport, Network, and Data Link concerns.
 - **LON/IP**: `lon_udp/ipv4_to_lon_udp.c` implements the LON/IP over Ethernet or Wi-Fi data link layer.
 - **LON Native**: `lon_usb/lon_usb_link.c` implements the LON over USB data link layer using the U60 network interface with MIP/U50 or MIP/U61 firmware.
+- **LON Virtual Channel**: `lon_sim/lon_sim_link.c` replaces the LON USB data link with a virtual network interface connected to the `lon_sim_hub` process, so that several LON Stack DX processes can communicate on one Linux machine without any LON hardware.  See [Virtual LON Channel](#virtual-lon-channel).
 - **Persistence**: `persistence/lon_persistence.c` and `persistence/storage_persistence.c` handle flash and persistent storage.
 - **Example**: `example/LonStackExample1.c` implements a simple example for the LON stack.
 - **Test**: `test/LonStackTest.scr` implements a test script for NodeUtil.
@@ -34,6 +35,7 @@ A larger implementation of the LON stack is available in the LON Stack EX availa
 - `lcs/`: Main LON protocol stack implementation files.
 - `lon_udp/`: LON-over-UDP (LON/IP over Ethernet or Wi-Fi) implementation.
 - `lon_usb/`: LON-over-USB (LON over U60 with MIP/U50 or MIP/U61) implementation.
+- `lon_sim/`: Virtual LON channel (simulated network interface and hub) for offline development and testing.
 - `abstraction/`: OS and hardware abstraction layers.
 - `persistence/`: Data persistence logic.
 - `include/`: Public header files for the stack.
@@ -41,6 +43,83 @@ A larger implementation of the LON stack is available in the LON Stack EX availa
 - `test/`: Test script.
 - `CMakeLists.txt`: Main build configuration file.
 - `README.md`: General project information.
+
+## Virtual LON Channel
+
+The virtual LON channel lets you run several purely software LON nodes on the same Linux machine, without any LON hardware.  Each node is a LON Stack DX process; all nodes connect to a hub process that emulates a shared LON channel such as a TP/FT-10 twisted pair: every frame sent by a node is received by all other nodes, and address filtering is done by the stack as on a native channel.
+
+The virtual network interface (`lon_sim/lon_sim_link.c`) implements the same API as the LON USB driver (`lon_usb/lon_usb_link.c`) and replaces it at build time, so the protocol layers (`lcs/`) are unchanged.  Nodes and hub communicate through a Unix domain socket (`SOCK_SEQPACKET`); the protocol is defined in `include/lon_sim/lon_sim_proto.h`.
+
+### Build
+
+```sh
+make sim
+```
+
+This configures CMake with `-DLON_SIM=ON` in `build/sim` (override with `SIM_BUILD_DIR`) and builds:
+
+- `build/sim/lon_stack_example1` -- the example application using the virtual network interface.
+- `build/sim/lon_sim_hub` -- the virtual channel hub.
+
+`LON_SIM` requires `LINK_ID=LINK_ID_USB_MIP` (the default) and Linux.
+
+### Node Configuration
+
+Each node is configured with environment variables:
+
+| Variable | Description |
+|---|---|
+| `LON_SIM_NEURON_ID` | Unique (Neuron) ID of the node, for example `01:02:03:04:05:06` or `010203040506`.  If not set, an ID is derived from the process ID; set it to keep a stable identity across runs. |
+| `LON_SIM_SOCKET` | Hub socket path.  Default: `/tmp/lon-sim-hub.sock`. |
+| `LON_STACK_DX_CONFIG_FILE` | Persistent configuration file path.  Must be different for each node, for example `/tmp/node1/config`, otherwise nodes overwrite each other's configuration. |
+
+Each node also needs its own LON address (domain, subnet, node).  The example application reads it from the following environment variables (decimal, or hexadecimal with a `0x` prefix), with compile-time defaults from `example/LonStackExample1.h`:
+
+| Variable | Default | Description |
+|---|---|---|
+| `LON_EXAMPLE_SUBNET` | `0x23` (35) | Subnet of this device (1 -- 255) |
+| `LON_EXAMPLE_NODE` | `12` | Node ID of this device (1 -- 127) |
+| `LON_EXAMPLE_TARGET_SUBNET` | `0x23` (35) | Subnet of the device its output NVs are bound to |
+| `LON_EXAMPLE_TARGET_NODE` | `15` | Node ID of the device its output NVs are bound to |
+
+A node does not require the hub to be running: it retries the connection every second, and frames sent while disconnected are lost, as on a disconnected channel.
+
+### Hub
+
+```sh
+lon_sim_hub [-s PATH] [-l PCT] [-c PCT] [-d MS] [-S SEED] [-v|-vv]
+```
+
+| Option | Description |
+|---|---|
+| `-s PATH` | Socket path.  Default: `$LON_SIM_SOCKET` or `/tmp/lon-sim-hub.sock`. |
+| `-l PCT` | Loss probability per delivery, in percent. |
+| `-c PCT` | Corruption probability per delivery, in percent.  One bit is flipped; the receiving node detects the CRC error and drops the frame, as a real LON network interface does. |
+| `-d MS` | Delay applied to every frame, in milliseconds. |
+| `-S SEED` | Random seed, to reproduce a fault injection scenario. |
+| `-v`, `-vv` | Log every frame; `-vv` also dumps frames in hexadecimal. |
+
+Faults are drawn per delivery, so a frame can be lost or corrupted for some nodes only.  The hub prints statistics when stopped with Ctrl-C.
+
+### Example
+
+```sh
+# Terminal 1: hub with 5% loss
+build/sim/lon_sim_hub -v -l 5
+
+# Terminal 2: node 12, bound to node 15
+LON_SIM_NEURON_ID=01:00:00:00:00:01 LON_STACK_DX_CONFIG_FILE=/tmp/node1/config \
+    LON_EXAMPLE_NODE=12 LON_EXAMPLE_TARGET_NODE=15 build/sim/lon_stack_example1
+
+# Terminal 3: node 15, bound to node 12
+LON_SIM_NEURON_ID=01:00:00:00:00:02 LON_STACK_DX_CONFIG_FILE=/tmp/node2/config \
+    LON_EXAMPLE_NODE=15 LON_EXAMPLE_TARGET_NODE=12 build/sim/lon_stack_example1
+```
+
+### Limitations
+
+- Linux only.
+- The channel has no bit rate: frames are delivered immediately (use `-d` to add latency).
 
 ## File Structure
 

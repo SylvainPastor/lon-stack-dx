@@ -71,6 +71,7 @@ find_package(Threads REQUIRED)
 # Set build options
 set(LON_STACK_EXPORT ON CACHE BOOL "Use LonStack as a library instead of a sub-project")
 set(LON_STACK_BUILD_EXAMPLE ON CACHE BOOL "Build example executable")
+set(LON_SIM OFF CACHE BOOL "Use the virtual LON channel (lon_sim_hub) instead of a LON USB interface")
 set(ISI_ID "ISI_ID_NO_ISI" CACHE STRING "ISI implementation identifier")
 set(IUP_ID "IUP_ID_NO_IUP" CACHE STRING "IUP implementation identifier")
 set(LINK_ID "LINK_ID_USB_MIP" CACHE STRING "Data link identifier")
@@ -144,8 +145,18 @@ set(LON_STACK_DX_HEADERS
     include/persistence/lon_persistence.h
 )
 
+if(LON_SIM AND NOT LINK_ID STREQUAL "LINK_ID_USB_MIP")
+    message(FATAL_ERROR "LON_SIM requires LINK_ID=LINK_ID_USB_MIP")
+endif()
+
 if(LINK_ID STREQUAL "LINK_ID_USB_MIP")
-    list(APPEND LON_STACK_DX_SOURCES "lon_usb/lon_usb_link.c")
+    if(LON_SIM)
+        # Virtual LON network interface connected to lon_sim_hub
+        list(APPEND LON_STACK_DX_SOURCES "lon_sim/lon_sim_link.c")
+        list(APPEND LON_STACK_DX_HEADERS "include/lon_sim/lon_sim_proto.h")
+    else()
+        list(APPEND LON_STACK_DX_SOURCES "lon_usb/lon_usb_link.c")
+    endif()
     list(APPEND LON_STACK_DX_HEADERS "include/lon_usb/lon_usb_link.h")
 elseif(LINK_ID STREQUAL "LINK_ID_SPI_MIP")
     list(APPEND LON_STACK_DX_HEADERS "include/lcs/lcs_physical.h")
@@ -271,4 +282,12 @@ if(LON_STACK_BUILD_EXAMPLE)
     target_compile_definitions(lon_stack_example1 PRIVATE INCLUDE_EXAMPLE_MAIN)
     # Ensure the example's own headers are visible
     target_include_directories(lon_stack_example1 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/example)
+endif()
+
+if(LON_SIM)
+    # Virtual LON channel hub: standalone, does not link the stack
+    add_executable(lon_sim_hub
+        lon_sim/lon_sim_hub.c
+    )
+    target_include_directories(lon_sim_hub PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 endif()
