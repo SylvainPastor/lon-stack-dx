@@ -17,7 +17,9 @@
 
 #define WAIT_FOREVER                -1
 #define ISI_IMAGE_SIGNATURE0        0xCF82
-#define CURRENT_VERSION             1
+// Segment format version: 1 = checksum without the last image byte (legacy),
+// 2 = checksum of the whole image.  Version 1 segments are still read.
+#define CURRENT_VERSION             2
 
 /*****************************************************************
  * Section: Globals
@@ -219,34 +221,46 @@ unsigned IzotPersistentSegGetHeaderSize(void)
 }
  
 /*
+ * Function: ComputeChecksumOfBytes
+ * This function computes the checksum of the first count bytes of an image
+ * of the given length: sum of the bytes plus the length, modulo 256.
+ */
+static uint8_t ComputeChecksumOfBytes(const uint8_t* pImage, size_t count, size_t length)
+{
+    size_t i;
+    uint8_t checksum = 0;
+    for (i = 0; i < count; i++) {
+        checksum += pImage[i];
+    }
+    checksum += (uint8_t) length;
+    return checksum;
+}
+
+/*
  * Function: ComputePersistenceChecksum
- * This function computes the checksum on data to be stored in flash.
+ * This function computes the checksum on data to be stored in flash
+ * (current segment format: every byte of the image).
  */
 uint8_t ComputePersistenceChecksum(uint8_t* pImage, size_t length)
 {
-    size_t i; 
-    uint8_t checksum = 0;
-    for (i = 0; i < length - 1; i++) {
-        checksum += pImage[i];
-    }
-    checksum += (unsigned short) length;
-    return checksum;
-} 
+    return ComputeChecksumOfBytes(pImage, length, length);
+}
 
 /*
  * Function: ValidatePersistenceChecksum
  * This function validates the checksum from the data read from flash.
+ * Segments of version 1 were written with a checksum that skips the last
+ * image byte; they are validated with that computation.
  */
 bool ValidatePersistenceChecksum(IzotPersistenceHeader *pHdr, uint8_t *pImage)
 {
-    bool result = true;
-    // Can't checksum signature 0 checksum.
-    if (pHdr->appSignature != app_signature) {
-        if (ComputePersistenceChecksum(pImage, pHdr->length) != pHdr->checksum) {
-            result = false;
-        }
+    size_t length = pHdr->length;
+    size_t count = length;
+
+    if (pHdr->version < 2 && length > 0) {
+        count = length - 1;  // Legacy checksum, without the last byte
     }
-    return result;
+    return ComputeChecksumOfBytes(pImage, count, length) == pHdr->checksum;
 }
 
 /*

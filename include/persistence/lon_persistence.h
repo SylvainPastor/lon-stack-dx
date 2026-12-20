@@ -49,13 +49,15 @@ extern unsigned IzotPersistentSegGetHeaderSize(void);
 
 /*
  * Function: ComputePersistenceChecksum
- * This function compute the checksum on data to be stored in flash.
+ * This function computes the checksum on data to be stored in flash
+ * (current segment format version: every byte of the image).
  */
 extern uint8_t ComputePersistenceChecksum(uint8_t* pImage, size_t length);
 
 /*
  * Function: ValidatePersistenceChecksum
- * This function validates the checksum from the data read from flash.
+ * This function validates the checksum from the data read from flash,
+ * according to the segment format version of the header.
  */
 extern bool ValidatePersistenceChecksum(IzotPersistenceHeader* pHdr, uint8_t* pImage);
 
