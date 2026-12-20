@@ -181,13 +181,14 @@ LonStatusCode ManualServiceRequestMessage(void)
  * Sends a response to the current message with a success or failure code.
  * Parameters:
  *   msgType: The type of message (NM or ND)
- *   success: The status code to return
+ *   status: Result of the command: LonStatusNoError gives the success
+ *           response code, any other status the failure response code
  *   appReceiveParamPtr: Pointer to the application receive parameters
  *   apduPtr: Pointer to the APDU
  * Returns: 
  *   None
  */
-void NMNDRespond(NtwkMgmtMsgType msgType, LonStatusCode success,
+void NMNDRespond(NtwkMgmtMsgType msgType, LonStatusCode status,
         APPReceiveParam *appReceiveParamPtr, APDU *apduPtr)
 {
     IzotByte code = 0;
@@ -203,11 +204,11 @@ void NMNDRespond(NtwkMgmtMsgType msgType, LonStatusCode success,
 
     if (msgType == NM_MESSAGE) {
         subCode = apduPtr->code.nm.nmCode;
-        code = (success != LonStatusNoError ? NM_resp_success : NM_resp_failure) |
+        code = (status == LonStatusNoError ? NM_resp_success : NM_resp_failure) |
                subCode;
     } else {
         subCode = apduPtr->code.nd.ndCode;
-        code = (success != LonStatusNoError ? ND_resp_success : ND_resp_failure) |
+        code = (status == LonStatusNoError ? ND_resp_success : ND_resp_failure) |
                subCode;
     }
     // Look for expanded commands.
