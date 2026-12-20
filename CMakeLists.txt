@@ -72,6 +72,7 @@ find_package(Threads REQUIRED)
 set(LON_STACK_EXPORT ON CACHE BOOL "Use LonStack as a library instead of a sub-project")
 set(LON_STACK_BUILD_EXAMPLE ON CACHE BOOL "Build example executable")
 set(LON_SIM OFF CACHE BOOL "Use the virtual LON channel (lon_sim_hub) instead of a LON USB interface")
+set(LON_STACK_BUILD_TOOLS OFF CACHE BOOL "Build the Linux development tools (tools/)")
 set(ISI_ID "ISI_ID_NO_ISI" CACHE STRING "ISI implementation identifier")
 set(IUP_ID "IUP_ID_NO_IUP" CACHE STRING "IUP implementation identifier")
 set(LINK_ID "LINK_ID_USB_MIP" CACHE STRING "Data link identifier")
@@ -282,6 +283,18 @@ if(LON_STACK_BUILD_EXAMPLE)
     target_compile_definitions(lon_stack_example1 PRIVATE INCLUDE_EXAMPLE_MAIN)
     # Ensure the example's own headers are visible
     target_include_directories(lon_stack_example1 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/example)
+endif()
+
+if(LON_STACK_BUILD_TOOLS)
+    if(NOT OS_ID STREQUAL "OS_ID_LINUX")
+        message(FATAL_ERROR "LON_STACK_BUILD_TOOLS requires OS_ID=OS_ID_LINUX")
+    endif()
+    # Network image dump: linked with the stack so that it is built with the
+    # same compile definitions, hence the same persistent image layout
+    add_executable(lon_image_dump
+        tools/lon_image_dump.c
+    )
+    target_link_libraries(lon_image_dump PRIVATE lon_stack_dx)
 endif()
 
 if(LON_SIM)

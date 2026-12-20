@@ -40,6 +40,7 @@ A larger implementation of the LON stack is available in the LON Stack EX availa
 - `persistence/`: Data persistence logic.
 - `include/`: Public header files for the stack.
 - `example/`: Example applications.
+- `tools/`: Linux development tools (`lon_image_dump`).
 - `test/`: Test script.
 - `CMakeLists.txt`: Main build configuration file.
 - `README.md`: General project information.
@@ -120,6 +121,41 @@ LON_SIM_NEURON_ID=01:00:00:00:00:02 LON_STACK_DX_CONFIG_FILE=/tmp/node2/config \
 
 - Linux only.
 - The channel has no bit rate: frames are delivered immediately (use `-d` to add latency).
+
+## Tools
+
+Linux development tools in `tools/`, built with `make tools` (CMake option
+`LON_STACK_BUILD_TOOLS=ON`, `OFF` by default) into `build/tools/`.
+
+### lon_image_dump
+
+Prints the network configuration that a device stores in its `LonNetworkImage`
+persistent file: node state, domain table, address table, NV configuration
+table (selector, direction, address table entry, service) and alias table.
+
+```sh
+lon_image_dump [-a] [-n COUNT] [PATH]
+```
+
+`PATH` is the `LonNetworkImage` file or its directory.  Without `PATH`, the
+file is looked up like the stack does: in the directory part of
+`$LON_STACK_DX_CONFIG_FILE`, else in `/var/lib/lon-device-stack` (directory
+part of the stack default `/var/lib/lon-device-stack/config`).
+
+Unused table entries are hidden; `-a` prints them all.  The image does not
+store the NV count, and an input NV bound to selector `0x0000` with address
+entry 0 cannot be told apart from an unused entry: `-n COUNT` prints the
+first `COUNT` NV configuration entries.
+
+The file is a raw copy of the stack's `EEPROM` structure (`lcs/lcs_node.h`),
+whose layout depends on the build configuration (table sizes, platform).  The
+tool is therefore built by this `CMakeLists.txt` with the same compile
+definitions as the stack, and refuses an image whose length or table
+dimensions do not match.  It applies the checks of the stack when it loads
+the segment (transaction record, ISI signature, version, checksum), except
+the application signature, which it only prints.
+
+Exit status: 0 valid; 1 error or segment rejected by the stack.
 
 ## File Structure
 
