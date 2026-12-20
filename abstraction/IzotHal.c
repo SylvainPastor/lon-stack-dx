@@ -115,8 +115,9 @@ LonStatusCode persistentMemError = LonStatusNoError;  // Last persistent memory 
 IzotBool persistentMemInitialized = FALSE;  // Flag to indicate if flash is initialized
 
 #if OS_IS(LINUX)
-static const char *configDirectoryDefault = "/var/lib/lon-device-stack";
-// LON application configuration file path
+static const char *configDirectoryDefault = "/var/lib/lon-device-stack/config";
+// LON application configuration file path; the segment files are stored in
+// its directory part (/var/lib/lon-device-stack by default)
 // Overridable via LON_STACK_DX_CONFIG_FILE environment variable
 static char configDirectory[512] = "";
 // LON Stack configuration directory
